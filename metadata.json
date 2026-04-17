@@ -1,0 +1,6 @@
+{
+  "name": "OmniMedia Downloader",
+  "description": "Descarga y organiza audios y videos de múltiples plataformas con reproductor integrado.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

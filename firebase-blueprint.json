@@ -1,0 +1,62 @@
+{
+  "entities": {
+    "Download": {
+      "title": "Download",
+      "description": "Metadata for a downloaded media file",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "filename": { "type": "string" },
+        "path": { "type": "string" },
+        "folder": { "type": "string" },
+        "tags": { 
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "type": { "type": "string", "enum": ["video", "audio"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "userId": { "type": "string" }
+      },
+      "required": ["title", "filename", "path", "folder", "userId"]
+    },
+    "Folder": {
+      "title": "Folder",
+      "description": "User created folder for organization",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "userId"]
+    },
+    "Settings": {
+      "title": "Settings",
+      "description": "User preferences",
+      "type": "object",
+      "properties": {
+        "defaultQuality": { "type": "string", "enum": ["highest", "lowest", "720p", "1080p", "audio"] },
+        "mode": { "type": "string", "enum": ["dark", "light"] },
+        "accentColor": { "type": "string" },
+        "bgImage": { "type": "string" },
+        "userId": { "type": "string" }
+      },
+      "required": ["userId"]
+    }
+  },
+  "firestore": {
+    "/downloads/{downloadId}": {
+      "schema": "Download",
+      "description": "Store all downloads metadata"
+    },
+    "/folders/{folderId}": {
+      "schema": "Folder",
+      "description": "User custom folders"
+    },
+    "/settings/{userId}": {
+      "schema": "Settings",
+      "description": "User preferences stored by userId"
+    }
+  }
+}

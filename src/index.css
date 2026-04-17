@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+:root {
+  --bento-bg: #09090b;
+  --bento-card: #18181b;
+  --bento-border: #27272a;
+  --bento-accent: #3b82f6;
+  --bento-text: #fafafa;
+  --bento-dim: #a1a1aa;
+}
+
+[data-theme='light'] {
+  --bento-bg: #f4f4f5;
+  --bento-card: #ffffff;
+  --bento-border: #e4e4e7;
+  --bento-text: #09090b;
+  --bento-dim: #71717a;
+}
+
+@theme {
+  --color-bento-bg: var(--bento-bg);
+  --color-bento-card: var(--bento-card);
+  --color-bento-border: var(--bento-border);
+  --color-bento-accent: var(--bento-accent);
+  --color-bento-text: var(--bento-text);
+  --color-bento-dim: var(--bento-dim);
+}
+
+body {
+  background-color: var(--color-bento-bg);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  color: var(--color-bento-text);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  min-height: 100vh;
+}
+
+.bento-card {
+  background: var(--color-bento-card);
+  border: 1px solid var(--color-bento-border);
+  border-radius: 20px;
+  @apply transition-all duration-300;
+}
+
+.bento-glow {
+  box-shadow: 0 0 20px var(--color-bento-accent);
+}
