@@ -40,6 +40,8 @@
         "mode": { "type": "string", "enum": ["dark", "light"] },
         "accentColor": { "type": "string" },
         "bgImage": { "type": "string" },
+        "autoCleanupEnabled": { "type": "boolean" },
+        "storageLimitGB": { "type": "number" },
         "userId": { "type": "string" }
       },
       "required": ["userId"]

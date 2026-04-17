@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   Download, Search, Folder, Play, Music, Video, Settings, Plus, MoreVertical,
   ChevronRight, HardDrive, Clock, CheckCircle2, Loader2, X, Globe, LogIn, Tag, Trash2,
-  ExternalLink, ArrowLeft, ArrowRight, RotateCw, Activity, Moon, Sun, Palette, Image as ImageIcon
+  ExternalLink, ArrowLeft, ArrowRight, RotateCw, Activity, Moon, Sun, Palette, Image as ImageIcon, Layers, Share2, Minimize2, Maximize2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -45,6 +45,8 @@ interface UserSettings {
   mode: 'dark' | 'light';
   accentColor: string;
   bgImage: string;
+  autoCleanupEnabled?: boolean;
+  storageLimitGB?: number;
 }
 
 export default function App() {
@@ -62,6 +64,7 @@ export default function App() {
   const [storageStats, setStorageStats] = useState<{ totalSize: number, folderStats: any[], limit: number } | null>(null);
   const [selectedSubs, setSelectedSubs] = useState<string[]>([]);
   const [activeMedia, setActiveMedia] = useState<FirestoreDownload | null>(null);
+  const [isPlayerMinimized, setIsPlayerMinimized] = useState(false);
   const [dbDownloads, setDbDownloads] = useState<FirestoreDownload[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -213,7 +216,7 @@ export default function App() {
       
       if (!targetUrl) setUrl(urlToAnalyze);
     } catch (err: any) {
-      alert(err.message);
+      toast.error(`Error: ${err.message}`);
     } finally {
       setLoading(false);
     }
@@ -387,6 +390,28 @@ export default function App() {
     }
   };
 
+  const shareMedia = async (dl: FirestoreDownload) => {
+    const fullUrl = `${window.location.origin}${dl.path}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: dl.title,
+          text: `Mira esto: ${dl.title}`,
+          url: fullUrl,
+        });
+      } catch (err) {
+        console.error('Error sharing:', err);
+      }
+    } else {
+      try {
+        await navigator.clipboard.writeText(fullUrl);
+        toast.success('Enlace copiado al portapapeles');
+      } catch (err) {
+        toast.error('No se pudo copiar el enlace');
+      }
+    }
+  };
+
   const updateSettings = async (updates: Partial<UserSettings>) => {
     if (!user) return;
     try {
@@ -408,11 +433,69 @@ export default function App() {
     }
   };
 
+  const triggerAutoCleanup = async () => {
+    if (!dbDownloads.length || !userSettings?.storageLimitGB) return;
+    
+    const limitBytes = userSettings.storageLimitGB * 1024 * 1024 * 1024;
+    if (!storageStats || storageStats.totalSize <= limitBytes) return;
+
+    // Sort by createdAt (oldest first)
+    const sorted = [...dbDownloads].sort((a, b) => {
+      const dateA = (a as any).createdAt?.seconds || 0;
+      const dateB = (b as any).createdAt?.seconds || 0;
+      return dateA - dateB;
+    });
+
+    // Delete at least 10% or until below limit
+    const targetSize = limitBytes * 0.9;
+    const toDelete = [];
+    let currentTotal = storageStats.totalSize;
+
+    for (const dl of sorted) {
+      if (currentTotal <= targetSize) break;
+      toDelete.push(dl);
+      // Estimation of size is tricky without it in firestore, but we can try
+      // For now let's just delete the 5 oldest if limit is hit
+      if (toDelete.length >= 5) break; 
+    }
+
+    if (toDelete.length > 0) {
+      toast.info(`Auto-Limpieza: Eliminando ${toDelete.length} archivos antiguos...`);
+      try {
+        const res = await fetch('/api/delete-bulk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ 
+            files: toDelete.map(d => ({ folder: d.folder, filename: d.filename }))
+          })
+        });
+
+        if (res.ok) {
+          for (const dl of toDelete) {
+            await deleteDoc(doc(db, 'downloads', dl.id));
+          }
+          fetchStorageStats();
+        }
+      } catch (err) {
+        console.error('Auto cleanup error:', err);
+      }
+    }
+  };
+
   useEffect(() => {
     fetchStorageStats();
     const interval = setInterval(fetchStorageStats, 30000); // Actualizar cada 30s
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    if (userSettings?.autoCleanupEnabled && storageStats) {
+      const limitBytes = (userSettings.storageLimitGB || 5) * 1024 * 1024 * 1024;
+      if (storageStats.totalSize > limitBytes) {
+        triggerAutoCleanup();
+      }
+    }
+  }, [storageStats, userSettings, dbDownloads]);
 
   const filteredDownloads = dbDownloads.filter(dl => {
     const matchesSearch = dl.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
@@ -461,12 +544,12 @@ export default function App() {
           animate={{ opacity: 1, y: 0 }}
           className="max-w-md w-full bento-card p-12 space-y-8"
         >
-          <div className="w-20 h-20 bg-bento-accent rounded-3xl flex items-center justify-center mx-auto shadow-2xl shadow-bento-accent/40">
-            <Download size={40} className="text-white" />
+          <div className="w-20 h-20 bg-gradient-to-br from-violet-600 to-indigo-600 rounded-3xl flex items-center justify-center mx-auto shadow-2xl shadow-indigo-500/50">
+            <Download size={40} className="text-white drop-shadow-sm" />
           </div>
           <div className="space-y-4">
-            <h1 className="text-4xl font-bold tracking-tighter">OmniMedia <span className="text-bento-accent">Pro</span></h1>
-            <p className="text-bento-dim text-sm">Organiza, etiqueta y navega. Todo en un solo lugar.</p>
+            <h1 className="text-4xl font-black tracking-tighter text-white">OmniMedia <span className="text-transparent bg-clip-text bg-gradient-to-r from-violet-400 to-indigo-400">Pro</span></h1>
+            <p className="text-bento-dim text-sm font-medium">Organiza, etiqueta y navega. Todo en un solo lugar.</p>
           </div>
           <button 
             onClick={login}
@@ -486,23 +569,23 @@ export default function App() {
       {/* Dynamic Header */}
       <header className="px-6 py-4 flex justify-between items-center border-b border-bento-border/50 backdrop-blur-md sticky top-0 z-40 bg-bento-bg/80">
         <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2 cursor-pointer" onClick={() => setView('home')}>
-            <div className="w-8 h-8 bg-bento-accent rounded-lg flex items-center justify-center">
+          <div className="flex items-center gap-2 cursor-pointer group" onClick={() => setView('home')}>
+            <div className="w-8 h-8 bg-gradient-to-br from-violet-600 to-indigo-600 rounded-lg flex items-center justify-center shadow-lg shadow-indigo-500/20 group-hover:scale-110 transition-transform">
               <Download size={16} fill="white" />
             </div>
-            <h1 className="font-bold tracking-tight">OMP</h1>
+            <h1 className="font-black tracking-tighter text-white text-lg">OMP</h1>
           </div>
           
           <nav className="flex items-center gap-1 p-1 bg-black/40 rounded-xl border border-bento-border text-bento-dim">
             <button 
               onClick={() => setView('home')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${view === 'home' ? 'bg-bento-accent text-white shadow-lg' : 'hover:text-white'}`}
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${view === 'home' ? 'bg-violet-600 text-white shadow-lg shadow-violet-500/20' : 'hover:text-white'}`}
             >
               Librería
             </button>
             <button 
               onClick={() => setView('browser')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${view === 'browser' ? 'bg-bento-accent text-white shadow-lg' : 'hover:text-white'}`}
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${view === 'browser' ? 'bg-violet-600 text-white shadow-lg shadow-violet-500/20' : 'hover:text-white'}`}
             >
               Navegador
             </button>
@@ -684,7 +767,7 @@ export default function App() {
                         ? 'border-bento-accent bg-bento-accent/10' 
                         : 'border-bento-border bg-black/20 hover:bg-black/40'
                       }`}
-                      onClick={() => setSelectedIds(prev => prev.length > 0 ? (prev.includes(dl.id) ? prev.filter(i => i !== dl.id) : [...prev, dl.id]) : setActiveMedia(dl))}
+                      onClick={() => setSelectedIds(prev => prev.length > 0 ? (prev.includes(dl.id) ? prev.filter(i => i !== dl.id) : [...prev, dl.id]) : (setActiveMedia(dl), setIsPlayerMinimized(false)))}
                     >
                       <div className="flex gap-3 mb-3">
                         <div className="w-10 h-10 bg-bento-bg rounded-lg flex items-center justify-center text-bento-accent relative">
@@ -730,34 +813,60 @@ export default function App() {
               <section className="bento-card p-6 md:col-span-3">
                 <div className="flex flex-col h-full justify-center">
                   {Object.keys(activeDownloads).length > 0 ? (
-                    <div className="space-y-4">
-                      {Object.entries(activeDownloads).map(([id, dl]: [string, any]) => (
-                        <div key={id} className="group">
-                          <div className="flex justify-between items-end mb-2">
-                            <div className="flex items-center gap-3">
-                               <div className="relative">
-                                  <img src={dl.thumbnail} className="w-8 h-8 rounded-lg object-cover border border-bento-border" />
-                                  <div className="absolute inset-0 bg-bento-accent/20 animate-pulse rounded-lg" />
-                               </div>
-                               <div>
-                                  <p className="text-[10px] font-bold text-white uppercase tracking-tight truncate max-w-[200px]">{dl.title}</p>
-                                  <div className="flex items-center gap-2">
-                                    <Activity size={10} className="text-bento-accent animate-pulse" />
-                                    <span className="text-[8px] font-bold uppercase tracking-widest text-bento-dim">{dl.speed} MB/S • {dl.remaining}s restantes</span>
+                    <div className="space-y-6">
+                      {Object.entries(activeDownloads).map(([id, dl]: [string, any]) => {
+                        const isTurbo = dl.speed > 2.5;
+                        return (
+                          <div key={id} className="relative overflow-hidden p-[1px] rounded-[26px] bg-gradient-to-r from-violet-600/50 via-indigo-500/50 to-fuchsia-500/50 shadow-2xl">
+                             <div className="relative bg-bento-bg/90 backdrop-blur-2xl p-5 rounded-[25px] border border-white/5">
+                                <div className="flex justify-between items-center mb-4">
+                                  <div className="flex items-center gap-4">
+                                     <div className="relative group">
+                                        <img src={dl.thumbnail} className="w-12 h-12 rounded-xl object-cover border border-white/10 shadow-lg group-hover:scale-110 transition-transform" />
+                                        <div className={`absolute -top-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center text-[8px] border-2 border-bento-bg ${isTurbo ? 'bg-orange-500 text-white animate-bounce' : 'bg-violet-600 text-white'}`}>
+                                          {isTurbo ? '⚡' : '↓'}
+                                        </div>
+                                     </div>
+                                     <div>
+                                        <p className="text-xs font-bold text-white uppercase tracking-tight truncate max-w-[180px] md:max-w-xs">{dl.title}</p>
+                                        <div className="flex items-center gap-3">
+                                          <div className="flex items-center gap-1.5 px-2 py-0.5 bg-violet-500/10 rounded-full border border-violet-500/20">
+                                            <Activity size={10} className="text-violet-400 animate-pulse" />
+                                            <span className="text-[9px] font-black uppercase tracking-tighter text-violet-400">{dl.speed} MB/S</span>
+                                          </div>
+                                          <span className="text-[9px] font-bold uppercase tracking-widest text-bento-dim">{dl.remaining}s restantes</span>
+                                        </div>
+                                     </div>
                                   </div>
-                               </div>
-                            </div>
-                            <span className="text-xs font-mono font-bold text-bento-accent">{dl.percent}%</span>
+                                  <div className="text-right">
+                                    <p className={`text-xl font-black italic tracking-tighter ${isTurbo ? 'text-orange-500 animate-pulse shadow-orange-500/20' : 'text-violet-400'}`}>
+                                      {dl.percent}%
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="relative w-full h-3 bg-white/5 rounded-full overflow-hidden border border-white/5 shadow-inner">
+                                   <motion.div 
+                                     initial={{ width: 0 }}
+                                     animate={{ width: `${dl.percent}%` }}
+                                     transition={{ type: "spring", stiffness: 50 }}
+                                     className={`h-full relative ${isTurbo ? 'bg-gradient-to-r from-orange-500 via-yellow-400 to-orange-500 animate-shimmer' : 'bg-gradient-to-r from-violet-600 via-indigo-400 to-fuchsia-500 anim-gradient'}`}
+                                     style={{ backgroundSize: '200% 100%' }}
+                                   >
+                                      <div className="absolute inset-0 bg-white/20 animate-pulse" />
+                                   </motion.div>
+                                   {isTurbo && (
+                                     <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-full">
+                                        <div className="w-full h-full bg-orange-500/10 blur-sm animate-pulse" />
+                                     </div>
+                                   )}
+                                </div>
+                             </div>
+                             {isTurbo && (
+                               <div className="absolute -right-4 -top-4 w-24 h-24 bg-orange-500/20 blur-3xl rounded-full" />
+                             )}
                           </div>
-                          <div className="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
-                             <motion.div 
-                               initial={{ width: 0 }}
-                               animate={{ width: `${dl.percent}%` }}
-                               className="h-full bg-bento-accent shadow-[0_0_15px_rgba(59,130,246,0.6)]" 
-                             />
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
@@ -803,23 +912,44 @@ export default function App() {
                     value={browserInput}
                     onChange={(e) => setBrowserInput(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && setBrowserUrl(browserInput)}
-                    className="w-full bg-black/40 border border-bento-border rounded-xl py-2 px-4 text-xs focus:outline-none focus:ring-1 focus:ring-bento-accent"
+                    className="w-full bg-black/40 border border-bento-border rounded-xl py-2 px-4 text-xs focus:outline-none focus:ring-1 focus:ring-violet-500"
                   />
                   <Globe className="absolute right-4 top-1/2 -translate-y-1/2 text-bento-dim" size={12} />
                 </div>
                 <button 
-                  onClick={() => { setView('home'); getInfo(browserUrl); }}
-                  className="bg-bento-accent px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2"
+                  onClick={async () => { 
+                    await getInfo(browserUrl);
+                    setIsConfirmDownloadOpen(true);
+                  }}
+                  disabled={loading}
+                  className="bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-tighter flex items-center gap-2 shadow-lg shadow-indigo-500/30 hover:shadow-indigo-500/50 transition-all hover:scale-105 active:scale-95 disabled:opacity-50"
                 >
-                  <Download size={14} /> Extraer Media
+                  {loading ? <Loader2 className="animate-spin" size={14} /> : <Download size={14} />}
+                  <span>Descargar</span>
                 </button>
               </div>
-              <div className="flex-1 bento-card overflow-hidden bg-white rounded-2xl">
+              <div className="flex-1 bento-card overflow-hidden bg-white rounded-2xl relative">
                 <iframe 
                   src={browserUrl} 
                   className="w-full h-full border-none" 
                   title="App Browser" 
                 />
+                
+                {/* Floating Download Action Button */}
+                <motion.button
+                  whileHover={{ scale: 1.1 }}
+                  whileTap={{ scale: 0.9 }}
+                  onClick={async () => {
+                    await getInfo(browserUrl);
+                    setIsConfirmDownloadOpen(true);
+                  }}
+                  disabled={loading}
+                  className="absolute bottom-8 right-8 w-16 h-16 bg-gradient-to-br from-violet-600 to-indigo-600 rounded-full flex items-center justify-center text-white shadow-2xl shadow-indigo-500/50 border border-white/20 z-10 group"
+                  title="Descargar Contenido"
+                >
+                  <div className="absolute inset-0 bg-white/20 rounded-full animate-ping group-hover:block hidden" />
+                  {loading ? <Loader2 className="animate-spin" size={28} /> : <Download size={28} />}
+                </motion.button>
               </div>
             </motion.div>
           )}
@@ -833,52 +963,77 @@ export default function App() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 md:p-12 backdrop-blur-xl"
+            className={`fixed inset-0 z-50 flex ${isPlayerMinimized ? 'items-end justify-end p-6' : 'items-center justify-center bg-black/90 p-4 md:p-12 backdrop-blur-xl'} pointer-events-none transition-all duration-500`}
           >
-            <div className="relative w-full max-w-4xl bento-card overflow-hidden bento-glow">
-              <div className="absolute top-6 right-6 z-10 flex gap-2">
+            <motion.div 
+              layout
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.8 }}
+              className={`relative w-full bento-card overflow-hidden bento-glow shadow-2xl pointer-events-auto ${isPlayerMinimized ? 'max-w-xs' : 'max-w-4xl'}`}
+            >
+              <div className={`absolute z-10 flex gap-2 ${isPlayerMinimized ? 'top-2 right-2 scale-75 origin-top-right' : 'top-6 right-6'}`}>
+                <button onClick={() => shareMedia(activeMedia)} className="w-10 h-10 bg-black/40 hover:bg-black/60 backdrop-blur-md rounded-full flex items-center justify-center text-white transition-all border border-bento-border" title="Compartir">
+                  <Share2 size={18} />
+                </button>
                 <button onClick={() => addTag(activeMedia)} className="w-10 h-10 bg-black/40 hover:bg-black/60 backdrop-blur-md rounded-full flex items-center justify-center text-white transition-all border border-bento-border">
                   <Tag size={18} />
+                </button>
+                <button 
+                  onClick={() => setIsPlayerMinimized(!isPlayerMinimized)} 
+                  className="w-10 h-10 bg-black/40 hover:bg-black/60 backdrop-blur-md rounded-full flex items-center justify-center text-white transition-all border border-bento-border"
+                  title={isPlayerMinimized ? "Maximizar" : "Minimizar"}
+                >
+                  {isPlayerMinimized ? <Maximize2 size={18} /> : <Minimize2 size={18} />}
                 </button>
                 <button onClick={() => setActiveMedia(null)} className="w-10 h-10 bg-black/40 hover:bg-black/60 backdrop-blur-md rounded-full flex items-center justify-center text-white transition-all border border-bento-border">
                   <X size={18} />
                 </button>
               </div>
               <div className="flex flex-col h-full bg-[#121214]">
-                <div className="aspect-video bg-black flex items-center justify-center">
+                <div className={`${isPlayerMinimized ? 'aspect-video w-full' : 'aspect-video'} bg-black flex items-center justify-center`}>
                   {activeMedia.type === 'video' ? (
                     <video src={activeMedia.path} controls autoPlay className="w-full h-full" />
                   ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center gap-8 bg-gradient-to-br from-[#18181b] to-black">
-                      <div className="w-32 h-32 bg-white/5 rounded-full flex items-center justify-center relative shadow-2xl">
-                        <Music size={40} className="text-bento-accent" />
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-4 py-8 bg-gradient-to-br from-[#18181b] to-black">
+                      <div className={`${isPlayerMinimized ? 'w-16 h-16' : 'w-32 h-32'} bg-white/5 rounded-full flex items-center justify-center relative shadow-2xl`}>
+                        <Music size={isPlayerMinimized ? 20 : 40} className="text-bento-accent" />
                       </div>
-                      <audio src={activeMedia.path} controls autoPlay className="w-full max-w-md filter invert hue-rotate-180" />
+                      {!isPlayerMinimized && <audio src={activeMedia.path} controls autoPlay className="w-full max-w-md filter invert hue-rotate-180" />}
+                      {isPlayerMinimized && <audio src={activeMedia.path} autoPlay className="hidden" />}
                     </div>
                   )}
                 </div>
-                <div className="p-8 border-t border-bento-border">
-                  <div className="flex justify-between items-start">
-                    <div>
-                       <p className="text-[10px] uppercase font-mono tracking-widest text-bento-accent font-bold mb-1">Media Activo</p>
-                       <h2 className="text-xl font-bold tracking-tight mb-4">{activeMedia.title}</h2>
-                       <div className="flex gap-2">
-                         {activeMedia.tags?.map(t => (
-                           <span key={t} className="px-2 py-1 bg-white/5 border border-white/10 rounded-lg text-[10px] text-white/60 font-bold uppercase tracking-tighter">#{t}</span>
-                         ))}
-                       </div>
-                    </div>
-                    <div className="text-right">
-                       <p className="text-[10px] uppercase text-bento-dim mb-1">Carpeta</p>
-                       <div className="flex items-center gap-2 justify-end text-sm font-bold">
-                          <Folder size={14} className="text-bento-accent" />
-                          {activeMedia.folder}
-                       </div>
+                {!isPlayerMinimized && (
+                  <div className="p-8 border-t border-bento-border">
+                    <div className="flex justify-between items-start">
+                      <div>
+                         <p className="text-[10px] uppercase font-mono tracking-widest text-bento-accent font-bold mb-1">Media Activo</p>
+                         <h2 className="text-xl font-bold tracking-tight mb-4">{activeMedia.title}</h2>
+                         <div className="flex gap-2">
+                           {activeMedia.tags?.map(t => (
+                             <span key={t} className="px-2 py-1 bg-white/5 border border-white/10 rounded-lg text-[10px] text-white/60 font-bold uppercase tracking-tighter">#{t}</span>
+                           ))}
+                         </div>
+                      </div>
+                      <div className="text-right">
+                         <p className="text-[10px] uppercase text-bento-dim mb-1">Carpeta</p>
+                         <div className="flex items-center gap-2 justify-end text-sm font-bold">
+                            <Folder size={14} className="text-bento-accent" />
+                            {activeMedia.folder}
+                         </div>
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
+                {isPlayerMinimized && (
+                  <div className="px-4 py-3 border-t border-white/5 bg-black/40">
+                    <p className="text-[10px] font-bold text-white truncate">{activeMedia.title}</p>
+                    <p className="text-[8px] uppercase tracking-widest text-bento-accent mt-0.5">Reproduciendo</p>
+                  </div>
+                )}
               </div>
-            </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -905,11 +1060,11 @@ export default function App() {
               exit={{ scale: 0.9, opacity: 0 }}
               className="w-full max-w-lg bento-card p-1 overflow-hidden"
             >
-              <div className="bg-gradient-to-br from-bento-accent/20 to-transparent p-8">
+              <div className="bg-gradient-to-br from-violet-600/30 to-indigo-600/30 p-8 border-b border-white/10 backdrop-blur-2xl">
                 <div className="flex justify-between items-start mb-6">
                   <div>
-                    <h2 className="text-2xl font-black tracking-tight text-white mb-1">Confirmar Descarga</h2>
-                    <p className="text-[10px] uppercase font-bold text-bento-accent tracking-[0.2em]">Verificación de Medios</p>
+                    <h2 className="text-3xl font-black tracking-tighter text-white mb-1">Confirmar Descarga</h2>
+                    <p className="text-[10px] uppercase font-bold text-violet-400 tracking-[0.3em]">Verificación de Medios</p>
                   </div>
                   <button onClick={() => setIsConfirmDownloadOpen(false)} className="text-white/20 hover:text-white transition-colors">
                     <X size={24} />
@@ -1024,15 +1179,56 @@ export default function App() {
                           {(storageStats.totalSize / 1024 / 1024).toFixed(1)} <span className="text-sm font-normal text-bento-dim">MB</span>
                         </p>
                       </div>
-                      <p className="text-[10px] font-bold text-bento-dim uppercase">Límite: {(storageStats.limit / 1024 / 1024 / 1024).toFixed(1)} GB</p>
+                      <div className="text-right">
+                        <p className="text-[10px] font-bold text-bento-dim uppercase">Límite Usuario: {userSettings?.storageLimitGB || 5} GB</p>
+                        <p className="text-[8px] text-bento-dim uppercase font-bold">Máximo Sistema: {(storageStats.limit / 1024 / 1024 / 1024).toFixed(0)} GB</p>
+                      </div>
                     </div>
                     <div className="h-3 w-full bg-white/5 rounded-full overflow-hidden border border-white/5">
                       <motion.div 
                         initial={{ width: 0 }}
-                        animate={{ width: `${Math.min((storageStats.totalSize / storageStats.limit) * 100, 100)}%` }}
-                        className="h-full bg-gradient-to-r from-bento-accent to-blue-400"
+                        animate={{ width: `${Math.min((storageStats.totalSize / ((userSettings?.storageLimitGB || 5) * 1024 * 1024 * 1024)) * 100, 100)}%` }}
+                        className={`h-full bg-gradient-to-r ${storageStats.totalSize > (userSettings?.storageLimitGB || 5) * 1024 * 1024 * 1024 ? 'from-red-500 to-orange-400' : 'from-bento-accent to-blue-400'}`}
                       />
                     </div>
+                  </div>
+
+                  {/* Auto-Cleanup Controls */}
+                  <div className="p-5 bg-white/5 rounded-2xl border border-white/10 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className={`p-2 rounded-lg ${userSettings?.autoCleanupEnabled ? 'bg-bento-accent/10 text-bento-accent' : 'bg-white/5 text-bento-dim'}`}>
+                          <Layers size={18} />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-white uppercase tracking-tight">Auto-Limpieza Inteligente</p>
+                          <p className="text-[9px] text-bento-dim">Elimina lo más antiguo al superar el límite</p>
+                        </div>
+                      </div>
+                      <button 
+                        onClick={() => updateSettings({ autoCleanupEnabled: !userSettings?.autoCleanupEnabled })}
+                        className={`w-12 h-6 rounded-full transition-all relative ${userSettings?.autoCleanupEnabled ? 'bg-bento-accent' : 'bg-white/10'}`}
+                      >
+                        <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${userSettings?.autoCleanupEnabled ? 'right-1' : 'left-1'}`} />
+                      </button>
+                    </div>
+
+                    {userSettings?.autoCleanupEnabled && (
+                      <div className="pt-2">
+                        <div className="flex justify-between items-center mb-2">
+                          <p className="text-[10px] font-bold text-bento-dim uppercase tracking-widest">Umbral: {userSettings?.storageLimitGB || 5} GB</p>
+                        </div>
+                        <input 
+                          type="range" 
+                          min="1" 
+                          max="5" 
+                          step="0.5"
+                          value={userSettings?.storageLimitGB || 5}
+                          onChange={(e) => updateSettings({ storageLimitGB: parseFloat(e.target.value) })}
+                          className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-bento-accent"
+                        />
+                      </div>
+                    )}
                   </div>
 
                   {/* Folder Breakdown */}

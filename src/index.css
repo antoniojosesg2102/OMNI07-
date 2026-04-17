@@ -1,20 +1,20 @@
 @import "tailwindcss";
 
 :root {
-  --bento-bg: #09090b;
-  --bento-card: #18181b;
-  --bento-border: #27272a;
-  --bento-accent: #3b82f6;
-  --bento-text: #fafafa;
-  --bento-dim: #a1a1aa;
+  --bento-bg: #050505;
+  --bento-card: rgba(20, 20, 23, 0.7);
+  --bento-border: rgba(255, 255, 255, 0.1);
+  --bento-accent: #8b5cf6;
+  --bento-text: #ffffff;
+  --bento-dim: #94a3b8;
 }
 
 [data-theme='light'] {
-  --bento-bg: #f4f4f5;
-  --bento-card: #ffffff;
-  --bento-border: #e4e4e7;
-  --bento-text: #09090b;
-  --bento-dim: #71717a;
+  --bento-bg: #f8fafc;
+  --bento-card: rgba(255, 255, 255, 0.8);
+  --bento-border: rgba(0, 0, 0, 0.05);
+  --bento-text: #0f172a;
+  --bento-dim: #64748b;
 }
 
 @theme {
@@ -28,10 +28,9 @@
 
 body {
   background-color: var(--color-bento-bg);
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-  background-attachment: fixed;
+  background-image: 
+    radial-gradient(circle at 0% 0%, rgba(139, 92, 246, 0.08) 0%, transparent 40%),
+    radial-gradient(circle at 100% 100%, rgba(59, 130, 246, 0.08) 0%, transparent 40%);
   color: var(--color-bento-text);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   min-height: 100vh;
@@ -40,10 +39,36 @@ body {
 .bento-card {
   background: var(--color-bento-card);
   border: 1px solid var(--color-bento-border);
-  border-radius: 20px;
+  border-radius: 24px;
+  backdrop-filter: blur(16px);
   @apply transition-all duration-300;
 }
 
+.bento-card:hover {
+  border-color: rgba(139, 92, 246, 0.3);
+  box-shadow: 0 8px 32px -8px rgba(0, 0, 0, 0.5);
+}
+
 .bento-glow {
-  box-shadow: 0 0 20px var(--color-bento-accent);
+  box-shadow: 0 0 30px -5px var(--color-bento-accent);
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes gradientBG {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.animate-shimmer {
+  animation: shimmer 2s linear infinite;
+}
+
+.anim-gradient {
+  animation: gradientBG 6s ease infinite;
+  background-size: 200% 200%;
 }

@@ -92,7 +92,12 @@ async function startServer() {
         const filePath = path.join(targetDir, filename);
 
         const writer = fs.createWriteStream(filePath);
-        const stream = ytdl(url, { quality: format.itag });
+        // Optimize performance with higher highWaterMark and dlChunkSize
+        const stream = ytdl(url, { 
+          quality: format.itag,
+          highWaterMark: 1 << 25, // 32MB buffer
+          dlChunkSize: 1024 * 1024 * 4 // 4MB chunks
+        });
         
         stream.pipe(writer);
 

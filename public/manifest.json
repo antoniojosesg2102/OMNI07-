@@ -1,0 +1,21 @@
+{
+  "short_name": "OmniMedia",
+  "name": "OmniMedia Pro",
+  "icons": [
+    {
+      "src": "https://picsum.photos/seed/omp/192/192",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "https://picsum.photos/seed/omp/512/512",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#050505",
+  "display": "standalone",
+  "theme_color": "#8b5cf6",
+  "description": "Tu centro multimedia personal para descargar y organizar contenido."
+}
